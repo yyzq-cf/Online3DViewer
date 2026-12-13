@@ -17,6 +17,7 @@ on:
       - 'website/**'
       - 'tools/**'
       - 'plugins/**'
+      - 'dockerhub-description.md'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 
@@ -115,3 +116,12 @@ jobs:
             --title "$V" \
             --generate-notes \
             --notes "Docker 镜像：\`docker pull $IMAGE:$V\`（多架构 amd64/arm64）" || true
+
+      - name: Sync Docker Hub description
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ env.IMAGE }}
+          short-description: '浏览器内查看/测量 3D 模型（3dm/step/ifc/gltf/stl 等），amd64+arm64 静态站镜像'
+          readme-filepath: ./dockerhub-description.md
