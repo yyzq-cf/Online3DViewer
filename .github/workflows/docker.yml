@@ -1,0 +1,117 @@
+name: Build and Push Docker Image
+
+# Split-arch 构建：amd64 / arm64 各自在原生 runner 上构建（不用 QEMU），
+# 最后用 buildx imagetools 合并成多架构 manifest。
+# 需要仓库 Secrets: DOCKERHUB_USERNAME / DOCKERHUB_TOKEN
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'Dockerfile'
+      - 'nginx.conf'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'source/**'
+      - 'website/**'
+      - 'tools/**'
+      - 'plugins/**'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  IMAGE: ywsj/online3dviewer
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: Generate version (UTC+8)
+        id: ver
+        run: echo "version=v$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+
+  build-amd64:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            APP_VERSION=${{ needs.prepare.outputs.version }}
+          tags: |
+            ${{ env.IMAGE }}:latest-amd64
+            ${{ env.IMAGE }}:${{ needs.prepare.outputs.version }}-amd64
+
+  build-arm64:
+    needs: prepare
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          build-args: |
+            APP_VERSION=${{ needs.prepare.outputs.version }}
+          tags: |
+            ${{ env.IMAGE }}:latest-arm64
+            ${{ env.IMAGE }}:${{ needs.prepare.outputs.version }}-arm64
+
+  create-manifest:
+    needs: [prepare, build-amd64, build-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Create multi-arch manifest
+        run: |
+          V="${{ needs.prepare.outputs.version }}"
+          docker buildx imagetools create -t "$IMAGE:latest" \
+            "$IMAGE:latest-amd64" "$IMAGE:latest-arm64"
+          docker buildx imagetools create -t "$IMAGE:$V" \
+            "$IMAGE:$V-amd64" "$IMAGE:$V-arm64"
+      - name: Verify manifest
+        run: |
+          docker buildx imagetools inspect "$IMAGE:latest"
+          docker buildx imagetools inspect "$IMAGE:latest" | grep -q linux/arm64
+          docker buildx imagetools inspect "$IMAGE:latest" | grep -q linux/amd64
+
+  release:
+    needs: [prepare, create-manifest]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="${{ needs.prepare.outputs.version }}"
+          gh release create "$V" \
+            --title "$V" \
+            --generate-notes \
+            --notes "Docker 镜像：\`docker pull $IMAGE:$V\`（多架构 amd64/arm64）" || true

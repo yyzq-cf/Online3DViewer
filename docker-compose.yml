@@ -1,0 +1,10 @@
+services:
+  online3dviewer:
+    image: ywsj/online3dviewer:latest
+    container_name: online3dviewer
+    restart: always
+    ports:
+      # 左边改成你宿主机上没被占用的端口
+      - "8090:80"
+    environment:
+      - TZ=Asia/Shanghai

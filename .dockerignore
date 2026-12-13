@@ -1,0 +1,10 @@
+.git
+.gitignore
+.github
+node_modules
+build
+test
+.editorconfig
+.eslintrc*
+*.log
+README.md
