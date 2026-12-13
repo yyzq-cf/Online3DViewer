@@ -23,6 +23,10 @@ RUN npm run build_engine \
  && python3 tools/create_package.py \
  && test -f build/package/website/index.html
 
+# 静态资源的 ?v=<版本> 改成镜像版本，保证每次新镜像的 CSS/JS URL 都变，避免浏览器和 CDN 缓存旧样式
+RUN sed -i "s/?v=[0-9][0-9.]*/?v=${APP_VERSION}/g" build/package/website/index.html build/package/website/embed.html \
+ && grep -q "?v=${APP_VERSION}" build/package/website/index.html
+
 # ---------- 运行阶段：nginx 托管静态文件 ----------
 FROM nginx:1.27-alpine
 
