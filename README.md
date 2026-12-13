@@ -17,8 +17,7 @@ Online 3D Viewer (https://3dviewer.net) is a free and open source web solution t
 ```bash
 git clone https://github.com/yyzq-cf/Online3DViewer.git
 cd Online3DViewer
-# 按需修改 docker-compose.yml 里 ports 的宿主机端口（默认 8090）
-docker compose up -d
+docker compose up -d          # 可先改 docker-compose.yml 里 ports 的宿主机端口（默认 8090）
 # 打开 http://<你的服务器IP>:8090
 ```
 
